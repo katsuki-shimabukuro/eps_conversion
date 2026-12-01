@@ -1,6 +1,8 @@
 from pathlib import Path
 import openpyxl
 from openpyxl.chart import Reference, ScatterChart, Series
+from openpyxl.chart.text import RichText
+from openpyxl.drawing.text import CharacterProperties, Paragraph, ParagraphProperties
 from openpyxl.utils import column_index_from_string, get_column_letter
 
 
@@ -10,6 +12,23 @@ def parse_column(col_input: str) -> int:
   if col_input.isdigit():
     return int(col_input)
   return column_index_from_string(col_input.upper())
+
+
+def create_tick_label_props(size_pt: int) -> RichText:
+  """目盛り数値用の文字サイズ設定を作成する"""
+  cp = CharacterProperties(sz=size_pt * 100)
+  pp = ParagraphProperties(defRPr=cp)
+  p = Paragraph(pPr=pp, endParaRPr=cp)
+  return RichText(p=[p])
+
+
+def set_axis_title_size(axis_title, size_pt: int) -> None:
+  """軸ラベルの文字サイズを設定する"""
+  cp = CharacterProperties(sz=size_pt * 100)
+  for p in axis_title.tx.rich.p:
+    p.pPr = ParagraphProperties(defRPr=cp)
+    for r in p.r:
+      r.rPr = cp
 
 
 def main():
@@ -54,13 +73,31 @@ def main():
       if max_row < 2:
         continue
 
-      # 4. 散布図（点のみ）の作成と黄金比（縦1 : 横1.6）の設定
+      # 4. 散布図（点のみ）の作成と黄金比（高さ13cm : 幅20.8cm）の設定
       chart = ScatterChart()
-      chart.height = 10  # cm
-      chart.width = 16  # cm (1 : 1.6)
+      chart.height = 13  # cm
+      chart.width = 20.8  # cm (1 : 1.6)
+      chart.legend = None
+
+      # 軸の表示・目盛り数値・軸タイトルの外側配置設定
+      chart.x_axis.delete = False
+      chart.y_axis.delete = False
+      chart.x_axis.tickLblPos = "low"
+      chart.y_axis.tickLblPos = "low"
+      chart.x_axis.majorTickMark = "none"
+      chart.y_axis.majorTickMark = "none"
+
+      # 目盛り数値の文字サイズ（14pt）
+      chart.x_axis.txPr = create_tick_label_props(14)
+      chart.y_axis.txPr = create_tick_label_props(14)
+
+      # 軸ラベルの設定と文字サイズ（18pt）
       chart.x_axis.title = x_title
       chart.y_axis.title = y_title
-      chart.legend = None
+      chart.x_axis.title.overlay = False
+      chart.y_axis.title.overlay = False
+      set_axis_title_size(chart.x_axis.title, 18)
+      set_axis_title_size(chart.y_axis.title, 18)
 
       # データ範囲の指定（1行目はヘッダー、2行目から最終行まで）
       xvalues = Reference(ws, min_col=x_col, min_row=2, max_row=max_row)
@@ -76,8 +113,8 @@ def main():
 
       chart.series.append(series)
 
-      # データと被らない右側（最終列の2つ右・2行目）に配置
-      chart_pos = f"{get_column_letter(ws.max_column + 2)}2"
+      # 縦軸の列（y_col）の +2列あけた1行目を基準に配置
+      chart_pos = f"{get_column_letter(y_col + 2)}1"
       ws.add_chart(chart, chart_pos)
 
     wb.save(file_path)
