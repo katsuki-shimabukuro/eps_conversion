@@ -113,8 +113,9 @@ def step1_create_charts(
     start_row: int,
     x_title: str,
     y_title: str,
+    with_line: bool,
 ) -> Path:
-  """元ファイルをoutフォルダにコピーし、全シートに散布図を作成する"""
+  """元ファイルをoutフォルダにコピーし、全シートに散布図（点のみ or マーカー付き折れ線）を作成する"""
   print("\n--- [ステップ1] グラフ作成を開始します ---")
   out_dir = target_dir / "out"
   out_dir.mkdir(exist_ok=True)
@@ -136,7 +137,7 @@ def step1_create_charts(
         )
         continue
 
-      # 散布図（点のみ）の作成と黄金比（高さ13cm : 幅20.8cm）の設定
+      # 散布図の作成と黄金比（高さ13cm : 幅20.8cm）の設定
       chart = ScatterChart()
       chart.height = 13  # cm
       chart.width = 20.8  # cm (1 : 1.6)
@@ -167,7 +168,16 @@ def step1_create_charts(
       yvalues = Reference(ws, min_col=y_col, min_row=start_row, max_row=max_row)
 
       series = Series(yvalues, xvalues, title=y_title)
-      series.graphicalProperties.line.noFill = True
+
+      # 線の設定（点のみ or マーカー付き折れ線）
+      if with_line:
+        series.graphicalProperties.line.solidFill = "1F4E78"
+        series.graphicalProperties.line.width = 19050  # 1.5pt相当 (1pt = 12700 EMU)
+        series.smooth = False  # 直線折れ線
+      else:
+        series.graphicalProperties.line.noFill = True
+
+      # マーカー（点）のデザイン設定
       series.marker.symbol = "circle"
       series.marker.size = 7
       series.marker.graphicalProperties.solidFill = "1F4E78"
@@ -197,8 +207,9 @@ def step2_export_chart_images(
     start_row: int,
     x_title: str,
     y_title: str,
+    with_line: bool,
 ) -> list[Path]:
-  """outフォルダ内のExcelデータを読み取り、同じデザインの散布図をJPGとして保存する"""
+  """outフォルダ内のExcelデータを読み取り、同じデザインのグラフをJPGとして保存する"""
   print("\n--- [ステップ2] グラフの画像保存を開始します ---")
   configure_japanese_font()
 
@@ -234,14 +245,25 @@ def step2_export_chart_images(
         continue
 
       fig, ax = plt.subplots(
-          figsize=(fig_w_inch, fig_h_inch), 
+          figsize=(fig_w_inch, fig_h_inch),
           dpi=200,
           edgecolor="#D9D9D9",
-          linewidth=1.5
+          linewidth=1.5,
       )
 
-      # 散布図（点のみ、色 #1F4E78）
-      ax.scatter(xs, ys, color="#1F4E78", s=48, marker="o", zorder=3)
+      # 点のみ or マーカー付き折れ線（色 #1F4E78）
+      if with_line:
+        ax.plot(
+            xs,
+            ys,
+            color="#1F4E78",
+            linewidth=1.8,
+            marker="o",
+            markersize=7,
+            zorder=3,
+        )
+      else:
+        ax.scatter(xs, ys, color="#1F4E78", s=48, marker="o", zorder=3)
 
       # 軸タイトル（18pt・太字）と目盛り数値（14pt）
       ax.set_xlabel(x_title, fontsize=18, fontweight="bold", labelpad=10)
@@ -279,7 +301,6 @@ def step2_export_chart_images(
           pil_kwargs={"quality": 95},
       )
       plt.close(fig)
-
 
       print(f"  保存: {img_folder.name}/{img_name}")
       chart_seq += 1
@@ -396,6 +417,16 @@ def main():
     print("エラー: 1, 2, 3 のいずれかを入力してください。")
     return
 
+  print("\nグラフの種類を選択してください:")
+  print("  1: 点のみ（散布図）")
+  print("  2: マーカー付き折れ線（点 ＋ 線）")
+  chart_type = input("入力（1 / 2）: ").strip()
+
+  if chart_type not in {"1", "2"}:
+    print("エラー: 1 または 2 を入力してください。")
+    return
+  with_line = chart_type == "2"
+
   # 対象フォルダの入力（Windowsのパス形式 C:\... が貼られても自動変換する配慮付き）
   folder_input = input(
       "\n対象の.xlsxファイルがあるフォルダのパスを入力してください: "
@@ -441,6 +472,7 @@ def main():
       start_row=start_row,
       x_title=x_title,
       y_title=y_title,
+      with_line=with_line,
   )
 
   # ステップ2: 画像保存
@@ -453,6 +485,7 @@ def main():
         start_row=start_row,
         x_title=x_title,
         y_title=y_title,
+        with_line=with_line,
     )
 
   # ステップ3: PDF作成
